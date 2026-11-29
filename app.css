@@ -30,7 +30,7 @@ body { background: var(--bg); color: var(--text); }
 #view-home[data-season="summer"] { --s-ink: #11607c; --s-band: #1f7288; --t1: #06618a; --t2: #0b7f74; }
 #view-home[data-season="autumn"] { --s-ink: #8c4616; --s-band: #9a5226; --t1: #a83a12; --t2: #7c4a06; }
 #view-home[data-season="winter"] { --s-ink: #33497c; --s-band: #5873a3; --t1: #24467f; --t2: #4a4f8c; }
-.home-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 8px; }
+.home-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .hero { position: relative; flex: none; height: 232px; padding: 16px 20px; overflow: hidden; color: #1d1d1b; }
 .hero-bg { position: absolute; inset: 0; pointer-events: none; }
 .hero-bg svg { display: block; width: 100%; height: 100%; transform: translateY(-22px); }
@@ -79,7 +79,9 @@ body { background: var(--bg); color: var(--text); }
 .link { background: none; border: 0; padding: 6px; color: var(--muted); font-size: 14px; font-weight: 400; text-decoration: underline; cursor: pointer; }
 /* 心情小語、最近消費上方的間距：flex-basis 是最小值，多出的高度兩邊平分，讓它們隨螢幕高度往下 */
 .gap-quote { flex: 1 0 24px; }
-.gap-recent { flex: 1 0 58px; }
+.gap-pay { flex: 1 0 24px; }
+.home-pay { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 0 20px; }
+.gap-recent { flex: none; height: 24px; } /* 付款鈕與最近消費固定 24px */
 .quote { flex: none; padding: 0 16px; background: none; border: 0; text-align: center; font-size: 15px; font-weight: 700; letter-spacing: .5px; line-height: 22px; color: color-mix(in srgb, var(--s-ink) 68%, #f6f4ef); }
 .recent { flex: none; margin: 0 24px; font-size: 14px; }
 .recent h3 { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
@@ -92,11 +94,11 @@ body { background: var(--bg); color: var(--text); }
 #view-home.hints2 .recent li:nth-child(n+3) { display: none; }
 @media (max-height: 700px) {
   .gap-quote { flex-basis: 14px; }
-  .gap-recent { flex-basis: 24px; }
+  .gap-pay { flex-basis: 14px; }
   #view-home .home-check { margin-top: 4px; }
   #view-home .home-check:not([hidden]) ~ .home-check { margin-top: 2px; }
   #view-home .home-update { min-height: 34px; }
-  #view-home.hints2 .gap-recent { flex-basis: 12px; }
+  #view-home.hints2 .gap-recent { height: 12px; }
   .recent li:nth-child(n+3) { display: none; }
   #view-home.hints2 .recent li:nth-child(n+2) { display: none; }
 }

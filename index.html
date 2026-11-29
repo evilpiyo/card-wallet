@@ -46,13 +46,13 @@
       <div class="home-empty" id="home-empty" hidden></div>
       <div class="gap-quote"></div>
       <button type="button" class="quote" id="quote" onclick="nextQuote()" title="點一下換一句"></button>
+      <div class="gap-pay"></div>
+      <div class="home-pay">
+        <p class="muted text-center" id="pay-hint" hidden>目前沒有可付款的卡片</p>
+        <button class="btn btn-primary pay" id="btn-pay" onclick="openPay()">付款</button>
+      </div>
       <div class="gap-recent"></div>
       <section class="recent" id="recent"><h3>最近消費</h3><ul id="recent-list"></ul></section>
-    </div>
-
-    <p class="muted text-center" id="pay-hint" hidden>目前沒有可付款的卡片</p>
-    <div class="page-bar">
-      <button class="btn btn-primary pay" id="btn-pay" onclick="openPay()">付款</button>
     </div>
   </main>
 
@@ -160,7 +160,7 @@
   <div id="view-pay" class="payview" hidden></div>
 
   <script>
-    const APP_VERSION = '2026.11.28・efc4a88'; // 由 docs/tools/sw_version.py 寫入
+    const APP_VERSION = '2026.11.29・09ec007'; // 由 docs/tools/sw_version.py 寫入
     const DB_NAME = '711CardVaultDB';
     const STORE_NAME = 'cards';
     const PAY_STORE = 'payment'; // 未完成的付款，只有一筆 current
@@ -1148,7 +1148,7 @@
         if (!video || video.videoWidth === 0) return null;
 
         const box = toVideoRect(video, $('guide-box'));
-        const [x, y, w, h] = [box.x - box.w * 0.1, box.y - box.h * 0.1, box.w * 1.2, box.h * 1.2];
+        const [x, y, w, h] = [box.x, box.y, box.w, box.h]; // 備援圖不外擴：外擴只會多拍背景
 
         const canvas = document.createElement('canvas');
         canvas.width = 640;
@@ -1171,7 +1171,7 @@
     const EDGE_MARGIN = 0.15;    // 取景框外搜尋範圍（相對框寬）
     const SMALL = 400;           // 偵測用影像寬
     const SHOT_MS = 500;         // 拍照動畫
-    const PHOTO_WAIT_MS = 1500;  // 條碼與面額都好了之後，最多再等多久
+    const PHOTO_WAIT_MS = 3000;  // 條碼與面額都好了之後，最多再等多久（需含對準＋LOCK_MS 穩定時間）
     const FRESH_MS = 1500;       // 這段時間內讀到新卡條碼才倒數
     const READ_SLACK_MS = 400;
     const BLUE = 'rgba(59,130,246,.32)', GREEN = 'rgba(74,222,128,.34)';
@@ -1365,7 +1365,7 @@
         const view = camera.video.getBoundingClientRect(), box = $('guide-box').getBoundingClientRect();
         playShutter(box.left - view.left + box.width / 2, box.top - view.top + box.height / 2);
       }
-      return use(current.fallback);
+      return use(captureCroppedCardImage() || current.fallback); // 備援圖在放棄鎖定當下重拍，條碼剛讀到時手還在動
     }
 
     function onScanSuccess(decodedText) {
