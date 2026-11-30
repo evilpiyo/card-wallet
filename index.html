@@ -16,9 +16,9 @@
 <body class="font-sans select-none">
 
   <!-- 啟動畫面：腳本與資料載入前先有畫面，首頁畫好後移除 -->
-  <div id="boot" class="splash" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="96" height="96"></div>
-  <!-- 換版過場：按下「點此更新」到重新載入之間 -->
-  <div id="updating" class="splash" role="status" hidden><img src="icons/icon-192.png" alt="" width="96" height="96"><p>更新中…</p></div>
+  <div id="boot" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="96" height="96"></div>
+  <!-- 換版期間擋住操作（透明，進度顯示在首頁的更新按鈕上） -->
+  <div id="updating" hidden></div>
 
   <!-- 首頁 -->
   <main id="view-home" class="page">
@@ -39,7 +39,7 @@
         <div class="hero-date"><span id="date-solar"></span><span id="date-lunar"></span></div>
       </header>
       <div class="cards" id="denominations"></div>
-      <button type="button" class="home-check home-update" id="home-update" onclick="applyUpdate()" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>有新版本，點此更新</button>
+      <button type="button" class="home-check home-update" id="home-update" onclick="applyUpdate()" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path class="i-reload" d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/><path class="i-done" d="M5 13l4 4L19 7"/></svg><span id="update-text" aria-live="polite">有新版本，點此更新</span></button>
       <button type="button" class="home-check" id="home-pending" onclick="openPay()" hidden>有一筆付款尚未完成</button>
       <button type="button" class="home-check" id="home-check" onclick="openCards()" hidden></button>
       <div class="home-empty" id="home-empty" hidden></div>
@@ -167,7 +167,7 @@
   <script src="almanac.js"></script>
   <script src="quotes.js"></script>
   <script>
-    const APP_VERSION = '2026.11.30・28c14cc'; // 由 docs/tools/sw_version.py 寫入
+    const APP_VERSION = '2026.11.30・fcc6499'; // 由 docs/tools/sw_version.py 寫入
     const DB_NAME = '711CardVaultDB';
     const STORE_NAME = 'cards';
     const PAY_STORE = 'payment'; // 未完成的付款，只有一筆 current
@@ -400,7 +400,7 @@
       $('btn-pay').disabled = cards.length === 0 && !payment;
       $('btn-pay').textContent = payment ? '繼續付款' : '付款';
       $('home-pending').hidden = !payment;
-      $('home-update').hidden = !waitingWorker || Boolean(payment); // 付款中不提示換版
+      $('home-update').hidden = !updatedNotice && (!waitingWorker || Boolean(payment)); // 付款中不提示換版
       const toCheck = activeCards().filter(c => c.needsCheck).length;
       $('home-check').hidden = toCheck === 0;
       $('home-check').textContent = `${toCheck} 張待核對，未計入`;
@@ -2486,20 +2486,37 @@
       });
     }
 
-    const UPDATE_SHOW_MS = 800, UPDATE_TIMEOUT_MS = 10000;
+    const UPDATE_SHOW_MS = 800, UPDATE_FILL_MS = 250, UPDATE_TIMEOUT_MS = 10000, UPDATED_MS = 2000;
+    let updatedNotice = ''; // 剛換版時，更新按鈕原位顯示的提示
+
+    // state：''＝可更新、running＝進行中、done＝進度補滿、updated＝已更新、failed＝失敗
+    function paintUpdate(state, text = '有新版本，點此更新') {
+      const button = $('home-update');
+      button.classList.remove('running', 'done', 'updated');
+      if (state === 'running' || state === 'updated') button.classList.add(state);
+      if (state === 'done') button.classList.add('running', 'done');
+      $('update-text').textContent = text;
+    }
+
+    // 新版早已下載好，進度條只是示意
+    function finishUpdate() {
+      paintUpdate('done', '更新中…');
+      setTimeout(() => location.reload(), UPDATE_FILL_MS);
+    }
 
     async function applyUpdate() {
       await loadCards();
       if (updating || payment || !waitingWorker) return;
       updating = true;
       $('updating').hidden = false;
+      paintUpdate('running', '更新中…');
       await new Promise(resolve => setTimeout(resolve, UPDATE_SHOW_MS)); // 過場不要一閃而過
-      if (waitingWorker.state !== 'installed') return location.reload(); // 已由另一個分頁套用
+      if (waitingWorker.state !== 'installed') return finishUpdate(); // 已由另一個分頁套用
       waitingWorker.postMessage('skip');
       setTimeout(() => {
         updating = false;
         $('updating').hidden = true;
-        toast('更新失敗，請再試一次');
+        paintUpdate('failed', '更新失敗，請再試一次');
       }, UPDATE_TIMEOUT_MS);
     }
 
@@ -2508,7 +2525,15 @@
       const previous = readPref('cv-version');
       if (previous === APP_VERSION) return;
       writePref('cv-version', APP_VERSION);
-      if (previous || navigator.serviceWorker?.controller) toast(`已更新至 ${APP_VERSION}`);
+      if (!previous && !navigator.serviceWorker?.controller) return;
+      updatedNotice = APP_VERSION.split('・').pop();
+      paintUpdate('updated', `已更新至 ${updatedNotice}`);
+      renderHome();
+      setTimeout(() => {
+        updatedNotice = '';
+        paintUpdate('');
+        renderHome();
+      }, UPDATED_MS);
     }
 
     function startOffline() {
@@ -2516,7 +2541,7 @@
       navigator.storage?.persist?.().catch(() => {});
       if (!('serviceWorker' in navigator)) return;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (updating) location.reload();
+        if (updating) finishUpdate();
       });
       navigator.serviceWorker.register('sw.js').then(watchWorker).catch(() => {});
     }

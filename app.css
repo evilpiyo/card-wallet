@@ -9,11 +9,11 @@
 [hidden] { display: none !important; }
 body { background: var(--bg); color: var(--text); }
 
-/* 啟動畫面與換版過場；啟動畫面萬一首頁一直沒畫好，8 秒後讓開 */
-.splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); }
-.splash img { border-radius: 22px; }
-.splash p { font-weight: 700; color: var(--muted); }
-#boot { animation: boot-out 0s 8s forwards; }
+/* 啟動畫面；萬一首頁一直沒畫好，8 秒後讓開 */
+#boot { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); animation: boot-out 0s 8s forwards; }
+#boot img { border-radius: 22px; }
+/* 換版期間擋住操作 */
+#updating { position: fixed; inset: 0; z-index: 100; }
 @keyframes boot-out { to { visibility: hidden; } }
 
 .page { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); max-width: 28rem; margin: 0 auto; }
@@ -230,6 +230,13 @@ body { background: var(--bg); color: var(--text); }
 /* 新版本通知：膠囊按鈕，比其他提示明顯 */
 .home-update { align-self: center; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 18px; border: 1.5px solid var(--action); border-radius: 99px; background: var(--surface); color: var(--action); font-weight: 700; text-decoration: none; box-shadow: 0 3px 10px rgba(60,50,30,.14); }
 .home-update .ic { width: 18px; height: 18px; stroke-width: 2.2; }
+/* 更新按鈕即進度條：底色由左往右填；固定最小寬度，換字時不跳動 */
+.home-update { justify-content: center; min-width: 230px; background: linear-gradient(color-mix(in srgb, var(--action) 22%, var(--surface)) 0 0) left / 0% 100% no-repeat var(--surface); }
+.home-update.running { background-size: 90% 100%; transition: background-size 1s ease-out; }
+.home-update.running.done { background-size: 100% 100%; transition-duration: .2s; }
+.home-update .i-done, .home-update.updated .i-reload { display: none; }
+.home-update.updated .i-done { display: inline; }
+@media (prefers-reduced-motion: reduce) { .home-update.running { transition: none; } }
 
 /* 掃描畫面：取景框靠上、清單在下 */
 #view-scanner { background: #111418; color: #fff; }
