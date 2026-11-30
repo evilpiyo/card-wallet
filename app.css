@@ -9,9 +9,11 @@
 [hidden] { display: none !important; }
 body { background: var(--bg); color: var(--text); }
 
-/* 啟動畫面；萬一首頁一直沒畫好，8 秒後讓開 */
-#boot { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); animation: boot-out 0s 8s forwards; }
-#boot img { border-radius: 22px; }
+/* 啟動畫面與換版過場；啟動畫面萬一首頁一直沒畫好，8 秒後讓開 */
+.splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); }
+.splash img { border-radius: 22px; }
+.splash p { font-weight: 700; color: var(--muted); }
+#boot { animation: boot-out 0s 8s forwards; }
 @keyframes boot-out { to { visibility: hidden; } }
 
 .page { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); max-width: 28rem; margin: 0 auto; }
@@ -334,6 +336,7 @@ body { background: var(--bg); color: var(--text); }
 .pay-item { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; }
 .pay-item .wide { width: 72px; }
 .pay-item .wide i { font-size: 15px; }
+.pay-item .wide .bal { position: absolute; right: 5%; bottom: 5%; font-size: 14px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: #b00d16; -webkit-text-stroke: 3px #fff; paint-order: stroke fill; }
 .pay-item .use { text-align: right; font-size: 11px; color: var(--muted); }
 .pay-item .use b { display: block; font-size: 30px; line-height: 1.1; color: var(--danger); font-variant-numeric: tabular-nums; }
 
@@ -425,6 +428,7 @@ body { background: var(--bg); color: var(--text); }
   .tear::after { top: 6px; }
   .pay-item .wide { width: 64px; }
   .pay-item .wide i { font-size: 13px; }
+  .pay-item .wide .bal { font-size: 13px; }
   .pay-item .use b { font-size: 25px; }
   .codes .seg.second { margin-top: 8px; }
   .codes img { max-height: 170px; }

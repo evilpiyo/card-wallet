@@ -16,7 +16,9 @@
 <body class="font-sans select-none">
 
   <!-- 啟動畫面：腳本與資料載入前先有畫面，首頁畫好後移除 -->
-  <div id="boot" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="96" height="96"></div>
+  <div id="boot" class="splash" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="96" height="96"></div>
+  <!-- 換版過場：按下「點此更新」到重新載入之間 -->
+  <div id="updating" class="splash" role="status" hidden><img src="icons/icon-192.png" alt="" width="96" height="96"><p>更新中…</p></div>
 
   <!-- 首頁 -->
   <main id="view-home" class="page">
@@ -165,7 +167,7 @@
   <script src="almanac.js"></script>
   <script src="quotes.js"></script>
   <script>
-    const APP_VERSION = '2026.11.30・741fefa'; // 由 docs/tools/sw_version.py 寫入
+    const APP_VERSION = '2026.11.30・28c14cc'; // 由 docs/tools/sw_version.py 寫入
     const DB_NAME = '711CardVaultDB';
     const STORE_NAME = 'cards';
     const PAY_STORE = 'payment'; // 未完成的付款，只有一筆 current
@@ -1757,14 +1759,17 @@
     const paidByCards = record => record.items.reduce((sum, i) => sum + (i.done ? i.use : 0), 0);
     const remaining = record => record.bill - record.other - paidByCards(record);
 
-    // 有餘額剛好等於應扣金額的卡就只用那張；否則依餘額由少到多（同額舊的先）配到足額
+    // 大卡先用：每次取餘額不超過剩餘金額的最大卡整張扣完（剛好相等的單張自然先中）；
+    // 剩餘金額比每張都小時，用餘額最小的卡收尾。只有最後一張會剩零頭。同餘額舊的先
     function allocate(list, need, exclude = []) {
       const items = [];
       const pool = list.filter(c => c.status === 'active' && c.balance > 0 && isComplete(c) && !c.needsCheck && !exclude.includes(c.id))
         .sort((a, b) => a.balance - b.balance || a.createdAt - b.createdAt);
-      const exact = need > 0 && pool.find(c => c.balance === need);
-      for (const card of exact ? [exact] : pool) {
-        if (need <= 0) break;
+      while (need > 0 && pool.length) {
+        // 不用 findLast：iOS 15.4 以前沒有
+        const over = pool.findIndex(c => c.balance > need), fits = over < 0 ? pool.length : over;
+        const at = fits ? pool.findIndex(c => c.balance === pool[fits - 1].balance) : 0;
+        const [card] = pool.splice(at, 1);
         const use = Math.min(card.balance, need);
         items.push({ cardId: card.id, use, before: card.balance, done: false, order: 0 });
         need -= use;
@@ -1962,9 +1967,9 @@
     const PALE = { 35: '#ffe1d3', 50: '#d6f0ff', 100: '#dbf5e2', 200: '#fff0bd', 500: '#eef9c4', 1000: '#ffdcdd' };
     const toneStyle = face => `--stroke:${DEEP[Number(face)] || '#3f4650'};--pale:${PALE[Number(face)] || '#e7e9ec'}`;
 
-    function wideCard(face) {
+    function wideCard(face, balance) {
       const art = FACE_VALUES.includes(Number(face)) ? `<img src="cards/card-${Number(face)}-wide.svg" alt="">` : '';
-      return `<span class="wide" style="${toneStyle(face)}">${art}<i>${escapeHTML(face)}</i></span>`;
+      return `<span class="wide" style="${toneStyle(face)}">${art}<i>${escapeHTML(face)}</i>${balance === undefined ? '' : `<b class="bal">${escapeHTML(money(balance))}</b>`}</span>`;
     }
 
     const payTop = (left, title, right, extra = '') => `<div class="pay-top"><div class="pay-head">${left}<b>${title}</b>${right}</div>${extra}</div>`;
@@ -2055,7 +2060,7 @@
 
       $('view-pay').innerHTML = `${payTop(payClose('abort', '結束付款'), '掃描支付', PAY_GAP, figures)}
         <div class="tear edge"></div>
-        <div class="pay-item">${wideCard(card.initialAmount)}<div class="use">${item.done ? '已扣' : '本張扣'}<b>${money(item.use)}</b></div></div>
+        <div class="pay-item">${wideCard(card.initialAmount, item.before)}<div class="use">${item.done ? '已扣' : '本張扣'}<b>${money(item.use)}</b></div></div>
         <div class="pay-mid" id="pay-swipe">
           <div class="codes">${codesMarkup(item, card)}</div>
           ${hidden ? '' : `<button type="button" class="link" data-act="raw">${pay.raw ? '返回條碼' : '刷不過？看原圖'}</button>`}
@@ -2481,12 +2486,29 @@
       });
     }
 
+    const UPDATE_SHOW_MS = 800, UPDATE_TIMEOUT_MS = 10000;
+
     async function applyUpdate() {
       await loadCards();
-      if (payment || !waitingWorker) return;
-      if (waitingWorker.state !== 'installed') return location.reload(); // 已由另一個分頁套用
+      if (updating || payment || !waitingWorker) return;
       updating = true;
+      $('updating').hidden = false;
+      await new Promise(resolve => setTimeout(resolve, UPDATE_SHOW_MS)); // 過場不要一閃而過
+      if (waitingWorker.state !== 'installed') return location.reload(); // 已由另一個分頁套用
       waitingWorker.postMessage('skip');
+      setTimeout(() => {
+        updating = false;
+        $('updating').hidden = true;
+        toast('更新失敗，請再試一次');
+      }, UPDATE_TIMEOUT_MS);
+    }
+
+    // 換版後第一次開啟提示一次。更早的版本沒記版本號：已由 Service Worker 接管就視為更新
+    function announceUpdate() {
+      const previous = readPref('cv-version');
+      if (previous === APP_VERSION) return;
+      writePref('cv-version', APP_VERSION);
+      if (previous || navigator.serviceWorker?.controller) toast(`已更新至 ${APP_VERSION}`);
     }
 
     function startOffline() {
@@ -2517,7 +2539,7 @@
 
     $('install-row').hidden = isStandalone();
     showQuote();
-    initDB().finally(() => $('boot').remove());
+    initDB().then(announceUpdate).finally(() => $('boot').remove());
     startOffline();
   </script>
 </body>
