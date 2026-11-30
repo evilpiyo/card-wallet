@@ -11,15 +11,12 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.json">
-  <script src="vendor/tailwindcss-3.4.17.js"></script>
-  <script src="vendor/html5-qrcode-2.3.8.min.js"></script>
-  <script src="vendor/jsbarcode-3.11.6.min.js"></script>
-  <script src="card-edge.js"></script>
-  <script src="almanac.js"></script>
-  <script src="quotes.js"></script>
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="font-sans select-none">
+
+  <!-- 啟動畫面：腳本與資料載入前先有畫面，首頁畫好後移除 -->
+  <div id="boot" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="96" height="96"></div>
 
   <!-- 首頁 -->
   <main id="view-home" class="page">
@@ -124,7 +121,8 @@
     <div class="cam">
       <div id="reader"></div>
       <canvas id="lock-overlay"></canvas>
-      <div id="guide-box"><div id="lock-hint"></div></div>
+      <div id="guide-box"><div id="lock-hint"></div><div id="missing-hint" aria-hidden="true" hidden></div></div>
+      <div id="scan-fx" aria-hidden="true" hidden></div>
       <div id="lock-fx" hidden>
         <div id="lock-flash"></div>
         <svg id="lock-shutter" viewBox="-50 -50 100 100" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" aria-hidden="true">
@@ -142,7 +140,7 @@
 
     <div class="scanbar">
       <div class="scan-status">
-        <span class="dot" id="scan-dot"></span><span class="flex-1" id="scan-status" role="status" aria-atomic="true"></span>
+        <span id="scan-status" role="status" aria-atomic="true"></span>
         <button type="button" class="dark" id="scan-reset" onclick="resetPending()" hidden>重掃這張</button>
       </div>
       <div class="latest" id="scan-latest"></div>
@@ -159,8 +157,15 @@
   <!-- 付款：內容由 JS 產生 -->
   <div id="view-pay" class="payview" hidden></div>
 
+  <!-- 腳本放在頁面最後，啟動畫面才能先畫出來 -->
+  <script src="vendor/tailwindcss-3.4.17.js"></script>
+  <script src="vendor/html5-qrcode-2.3.8.min.js"></script>
+  <script src="vendor/jsbarcode-3.11.6.min.js"></script>
+  <script src="card-edge.js"></script>
+  <script src="almanac.js"></script>
+  <script src="quotes.js"></script>
   <script>
-    const APP_VERSION = '2026.11.29・09ec007'; // 由 docs/tools/sw_version.py 寫入
+    const APP_VERSION = '2026.11.30・741fefa'; // 由 docs/tools/sw_version.py 寫入
     const DB_NAME = '711CardVaultDB';
     const STORE_NAME = 'cards';
     const PAY_STORE = 'payment'; // 未完成的付款，只有一筆 current
@@ -896,34 +901,74 @@
     let justSaved = []; // 剛存檔或剛刪除的卡還在鏡頭前，不重複處理
     let holdLeft = 0;   // 剛存檔或剛刪除的卡：連續這麼久沒讀到才解除抑制
     let holdMs = 0;
+    let holdDeleted = false; // 抑制中的是剛刪除的卡（兩種抑制時間可能相同，不能用 holdMs 分辨）
     let statusLeft = 0; // 結果訊息剩餘顯示時間
     let fadeLeft = 0;
     let scanTicker = 0;
     const SCAN_HINT = '整張卡背放進框內';
-    const RESULT_MS = 5000, FADE_MS = 1000, SAVED_HOLD_MS = 2000, DELETED_HOLD_MS = 4000, TICK_MS = 200;
+    const RESULT_MS = 5000, FADE_MS = 1000, SAVED_HOLD_MS = 2000, DELETED_HOLD_MS = 2000, TICK_MS = 200;
     const DELETED_HINT = '已刪除，要重掃請先拿開卡片';
+    const RELEASED_HINT = '可以重掃了';
     let savingScan = false;
     let faceVotes = new Map(); // 目前這張卡各次判讀結果
     let session = [];  // 本次掃描建的卡 { id, face, barcode, codes }，最新在前
     const TRASH = '<svg class="ic" style="width:20px;height:20px" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
     const tail8 = barcode => `${String(barcode).slice(-8, -4)} ${String(barcode).slice(-4)}`;
-    const SCAN_COLORS = { wait: '#60a5fa', ok: '#4ade80', warn: '#fbbf24' };
+    const FX_MS = 1500; // 取景區中央結果提示的停留時間
+    const FX_ICONS = {
+      ok: '<circle cx="50" cy="50" r="44"/><path d="M29 52l15 15 28-31"/>',
+      warn: '<path d="M50 9L94 87H6z"/><path d="M50 37v24M50 74v1"/>',
+      wait: '<circle cx="50" cy="50" r="44"/><path d="M35 35l30 30M65 35L35 65"/>'
+    };
+    const fxIcon = tone => `<svg viewBox="0 0 100 100" aria-hidden="true">${FX_ICONS[tone]}</svg>`;
+    const DELETED_FX = ['已刪除', '要重掃請先拿開卡片'];
+    let fxTimer = 0;
 
     function emptyPending() {
       // confirm：兩段都讀到後，要再讀到一次的那一段（確認同一張卡）
       return { 1: null, 2: null, image: null, fallback: null, confirm: 0 };
     }
 
+    // 取景框外框顏色：中央提示顯示中用它的顏色，其次是「尚缺」
+    function paintFrame() {
+      const tone = !$('scan-fx').hidden ? $('scan-fx').dataset.tone : !$('missing-hint').hidden ? 'warn' : '';
+      $('guide-box').dataset.tone = tone;
+    }
+
+    function hideScanFx() {
+      clearTimeout(fxTimer);
+      $('scan-fx').hidden = true;
+      paintFrame();
+    }
+
+    function showScanFx(tone, title, sub) {
+      clearTimeout(fxTimer);
+      $('scan-fx').dataset.tone = tone;
+      $('scan-fx').innerHTML = `${fxIcon(tone)}<strong>${escapeHTML(title)}</strong><small>${escapeHTML(sub)}</small>`;
+      $('scan-fx').hidden = false;
+      paintFrame();
+      fxTimer = setTimeout(hideScanFx, FX_MS);
+    }
+
     // buzz：需要使用者處理的警示才震動；result：事情已結束的訊息，停一段時間後淡出
-    function setScanStatus(text, state = 'wait', buzz = false, result = false) {
+    // fx：[標題, 副標]，訊息出現時同時顯示在取景區中央（同一訊息持續發生不重複跳出）
+    function setScanStatus(text, state = 'wait', buzz = false, result = false, fx = null) {
       const el = $('scan-status');
-      if (el.textContent !== text) {
+      const changed = el.textContent !== text;
+      if (changed) {
         if (buzz && navigator.vibrate) navigator.vibrate([100, 50, 100]);
         el.textContent = text;
       }
-      el.style.color = state === 'warn' ? SCAN_COLORS.warn : text === SCAN_HINT ? '#9ca3af' : '';
-      $('scan-dot').style.background = SCAN_COLORS[state];
+      const missing = text.startsWith('尚缺'); // 文字改顯示在取景框下方，狀態列只留按鈕
+      el.parentElement.dataset.tone = text === SCAN_HINT ? 'hint' : state;
+      el.parentElement.classList.toggle('missing', missing);
       el.parentElement.classList.remove('fading');
+      $('missing-hint').innerHTML = missing ? `${fxIcon('warn')}${escapeHTML(text)}` : '';
+      $('missing-hint').hidden = !missing;
+      $('lock-hint').hidden = missing;
+      if (fx && changed) showScanFx(state, ...fx);
+      else if (!result && text !== SCAN_HINT) hideScanFx(); // 已在處理下一張
+      else paintFrame();
       statusLeft = result ? RESULT_MS : 0;
       fadeLeft = 0;
     }
@@ -931,7 +976,14 @@
     // 面板開著時暫停所有倒數
     function tickScan() {
       if (!$('shade').hidden) return;
-      if (holdLeft > 0 && (holdLeft -= TICK_MS) <= 0) justSaved = [];
+      if (holdLeft > 0 && (holdLeft -= TICK_MS) <= 0) {
+        justSaved = [];
+        // 刪除後的抑制一解除就換掉提示，避免看起來還要等
+        const text = $('scan-status').textContent;
+        if (holdDeleted && !savingScan && !pending[1] && !pending[2] && (text === DELETED_HINT || text === SCAN_HINT)) {
+          return setScanStatus(RELEASED_HINT, 'ok', false, true, [RELEASED_HINT, '']);
+        }
+      }
       if (statusLeft > 0) {
         statusLeft -= TICK_MS;
         if (statusLeft <= 0) {
@@ -981,6 +1033,7 @@
       scanTicker = setInterval(tickScan, TICK_MS);
       $('view-scanner').classList.remove('hidden');
       resetPending();
+      hideScanFx();
       renderSession();
       startCamera();
     }
@@ -1022,6 +1075,7 @@
 
     function closeScanner() {
       clearInterval(scanTicker);
+      hideScanFx();
       closeSheet();
       stopCamera();
       $('view-scanner').classList.add('hidden');
@@ -1374,13 +1428,13 @@
       if (justSaved.includes(decodedText)) {
         if (holdLeft > 0) holdLeft = holdMs; // 卡片還在鏡頭前，不重建
         // 剛刪除的卡一直擋著時，訊息淡掉後再說明一次，避免看似相機沒反應
-        if (holdLeft > 0 && holdMs === DELETED_HOLD_MS && !pending[1] && !pending[2] && statusLeft <= 0 && fadeLeft <= 0) {
-          setScanStatus(DELETED_HINT, 'wait', false, true);
+        if (holdLeft > 0 && holdDeleted && !pending[1] && !pending[2] && statusLeft <= 0 && fadeLeft <= 0) {
+          setScanStatus(DELETED_HINT, 'wait', false, true, DELETED_FX);
         }
         return;
       }
       const segment = segmentOf(decodedText);
-      if (!segment) return setScanStatus('這不是商品卡的條碼', 'warn', true, true);
+      if (!segment) return setScanStatus('這不是商品卡的條碼', 'warn', true, true, ['不是商品卡', '請換一張']);
 
       const streak = streaks[segment];
       streak.count = streak.value === decodedText ? streak.count + 1 : 1;
@@ -1394,7 +1448,7 @@
           }
         } else if (streak.count >= SWAP_READS) {
           resetPending();
-          setScanStatus('偵測到換卡，已清除，請重新對準', 'warn', true, true);
+          setScanStatus('偵測到換卡，已清除，請重新對準', 'warn', true, true, ['換卡了', '已清除，請重新對準']);
         }
         return;
       }
@@ -1407,7 +1461,7 @@
       const found = allCards.find(c => c.barcode === value || c.barcode2 === value);
       if (found) {
         setZone(segment, 'warn');
-        return setScanStatus(`已存在，未新增・${tail8(found.barcode)}`, 'warn', true, true);
+        return setScanStatus(`已存在，未新增・${tail8(found.barcode)}`, 'warn', true, true, ['已存在，未新增', tail8(found.barcode)]);
       }
 
       if (!pending[1] && !pending[2]) faceVotes = new Map(); // 丟掉上一張卡的殘留判讀
@@ -1468,9 +1522,11 @@
         session.unshift({ id: card.id, face, barcode: card.barcode, codes });
         justSaved = codes;
         holdLeft = holdMs = SAVED_HOLD_MS; // 拿開後再掃，提示「已存在」
+        holdDeleted = false;
         resetPending();
         setZone('face', 'ok'); setZone(1, 'ok'); setZone(2, 'ok');
-        setScanStatus(current.loose ? '已新增，卡面可能不完整' : '已新增，換下一張', current.loose ? 'warn' : 'ok', false, true);
+        setScanStatus(current.loose ? '已新增，卡面可能不完整' : '已新增，換下一張', current.loose ? 'warn' : 'ok', false, true,
+          current.loose ? ['已新增，卡面不完整', `$${face}・${tail8(card.barcode)}`] : [`已新增 $${face}`, `${tail8(card.barcode)}・換下一張`]);
         renderSession(face);
       }).catch(() => {
         resetPending();
@@ -1569,9 +1625,10 @@
           session = session.filter(c => c.id !== id);
           justSaved = entry.codes;
           holdLeft = holdMs = DELETED_HOLD_MS; // 拿開卡片後才可重掃
+          holdDeleted = true;
           closeSheet();
           resetPending();
-          setScanStatus(DELETED_HINT, 'wait', false, true);
+          setScanStatus(DELETED_HINT, 'wait', false, true, DELETED_FX);
           renderSession();
           if (fromFace) viewScanGroup(fromFace);
         }).catch(e => writeFailed(e, '刪除失敗，請再試一次'));
@@ -2460,7 +2517,7 @@
 
     $('install-row').hidden = isStandalone();
     showQuote();
-    initDB();
+    initDB().finally(() => $('boot').remove());
     startOffline();
   </script>
 </body>

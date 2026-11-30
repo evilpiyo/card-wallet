@@ -9,6 +9,11 @@
 [hidden] { display: none !important; }
 body { background: var(--bg); color: var(--text); }
 
+/* 啟動畫面；萬一首頁一直沒畫好，8 秒後讓開 */
+#boot { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: var(--bg); animation: boot-out 0s 8s forwards; }
+#boot img { border-radius: 22px; }
+@keyframes boot-out { to { visibility: hidden; } }
+
 .page { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); max-width: 28rem; margin: 0 auto; }
 .page-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 12px; display: flex; flex-direction: column; gap: 14px; }
 .page-bar { display: flex; gap: 12px; padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); }
@@ -257,11 +262,36 @@ body { background: var(--bg); color: var(--text); }
 .scan-drop { color: #fca5a5; }
 .scan-drop.off { visibility: hidden; }
 .scanbar { flex: none; padding: 8px 16px 6px; border-bottom: 1px solid #374151; min-height: 74px; }
-.scan-status { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 700; }
-#scan-status, #scan-dot { transition: opacity 1s; }
-.scan-status.fading #scan-status, .scan-status.fading #scan-dot { opacity: 0; transition-duration: 1s; }
-@media (prefers-reduced-motion: reduce) { #scan-status, #scan-dot { transition: none !important; } }
-.scan-status .dot { width: 10px; height: 10px; border-radius: 50%; background: #60a5fa; flex: none; }
+/* 狀態列：文字置中；有「重掃這張」時按鈕固定靠右、兩側留同寬讓文字仍在正中 */
+.scan-status { position: relative; display: flex; justify-content: center; align-items: center; min-height: 44px; text-align: center; font-size: 14px; font-weight: 700; }
+.scan-status[data-tone=ok] { color: #4ade80; }
+.scan-status[data-tone=warn] { color: #fbbf24; }
+.scan-status[data-tone=wait] { color: #60a5fa; }
+.scan-status[data-tone=hint] { color: #9ca3af; }
+.scan-status:has(#scan-reset:not([hidden])) { padding: 0 88px; }
+#scan-reset { position: absolute; right: 0; }
+/* 尚缺段：文字已在取景框下方，這裡只留置中的按鈕（文字仍供螢幕閱讀器朗讀） */
+.scan-status.missing { padding: 0; }
+.scan-status.missing #scan-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.scan-status.missing #scan-reset { position: static; }
+#scan-status { transition: opacity 1s; }
+.scan-status.fading #scan-status { opacity: 0; transition-duration: 1s; }
+@media (prefers-reduced-motion: reduce) { #scan-status { transition: none !important; } }
+/* 掃描結果：取景區壓暗、中央圖示；眼睛看著卡面時也看得到 */
+#scan-fx { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; background: rgba(0,0,0,.68); text-align: center; text-shadow: 0 1px 6px #000; pointer-events: none; animation: fx-in .18s ease-out; }
+#scan-fx svg { width: 52px; height: 52px; fill: none; stroke: currentColor; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+#scan-fx strong { font-size: 20px; color: #fff; }
+#scan-fx small { font-size: 13px; color: #e5e7eb; }
+#scan-fx[data-tone=ok] { color: #4ade80; }
+#scan-fx[data-tone=wait] { color: #60a5fa; }
+#scan-fx[data-tone=warn], #scan-fx[data-tone=warn] strong, #scan-fx[data-tone=warn] small { color: #fbbf24; }
+@keyframes fx-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #scan-fx { animation: none; } }
+#guide-box { border-radius: 14px; }
+#guide-box[data-tone=ok] { outline: 3px solid #4ade80; }
+#guide-box[data-tone=warn] { outline: 3px solid #fbbf24; }
+#missing-hint { position: absolute; left: -12%; right: -12%; top: calc(100% + 8px); display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; font-weight: 800; line-height: 22px; color: #fbbf24; text-shadow: 0 1px 4px #000; }
+#missing-hint svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
 .latest { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; }
 @media (max-width: 340px) { .latest { gap: 4px; } .latest .num { font-size: 13px; } }
 .shot-link { display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; }
