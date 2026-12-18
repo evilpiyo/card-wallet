@@ -74,7 +74,7 @@
           </select>
         </label>
         <label><svg class="ic" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></svg>還原
-          <input type="file" id="import-file" accept=".json" class="hidden" onchange="importData(event)">
+          <input type="file" id="import-file" class="hidden" onchange="importData(event)">
         </label>
       </div>
       <p class="version" id="app-version"></p>
@@ -167,7 +167,7 @@
   <script src="almanac.js"></script>
   <script src="quotes.js"></script>
   <script>
-    const APP_VERSION = '2026.11.30・fcc6499'; // 由 docs/tools/sw_version.py 寫入
+    const APP_VERSION = '2026.12.18・9d0919f'; // 由 docs/tools/sw_version.py 寫入
     const DB_NAME = '711CardVaultDB';
     const STORE_NAME = 'cards';
     const PAY_STORE = 'payment'; // 未完成的付款，只有一筆 current
@@ -2294,16 +2294,33 @@
     }
 
     // ===== 備份與還原 =====
+    // 優先開系統分享面板（iPhone 主畫面 App 直接下載會被丟給別的 app 開啟）。
+    // 必須在點擊當下同步呼叫 share()；失敗後下一次改用下載。
+    let backupShareFailed = false;
     function exportData() {
+      const fileName = `711_cards_backup_${new Date().toISOString().slice(0,10)}.cvbackup`;
       const dataStr = JSON.stringify(allCards);
-      const blob = new Blob([dataStr], { type: 'application/json' });
+      const done = () => { writePref('cv-last-backup', Date.now()); renderBackup(); };
+      if (!backupShareFailed && navigator.share && typeof File === 'function') {
+        const file = new File([dataStr], fileName, { type: 'application/octet-stream' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file] })
+            .then(() => { done(); toast('已分享，請確認選了「儲存到檔案」'); })
+            .catch(error => {
+              if (error && error.name === 'AbortError') return; // 使用者取消，不算備份
+              backupShareFailed = true;
+              toast('分享失敗，再按一次「備份」改用下載');
+            });
+          return;
+        }
+      }
+      const blob = new Blob([dataStr], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `711_cards_backup_${new Date().toISOString().slice(0,10)}.json`;
+      a.download = fileName;
       a.click();
-      writePref('cv-last-backup', Date.now()); // 只能確認已觸發下載
-      renderBackup();
+      done(); // 只能確認已觸發下載
     }
 
     const MAX_IMAGE_CHARS = 2800000; // 約 2 MB 圖片的 base64 長度
